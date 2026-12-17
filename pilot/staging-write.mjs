@@ -1,0 +1,48 @@
+import { writeCommand, fail } from './write-workflow.mjs';
+const RELEASE_MARKER = 'synthetic-preview-only';
+const requiredProduct = 'finance';
+
+export async function openPreviewPilot(env, connect = async cfg => (await import('@libsql/client/web')).createClient(cfg)) {
+  if (env?.VERCEL_ENV !== 'preview' || env.ARROW_ENABLE_SYNTHETIC_PILOT !== '1') fail('PILOT_DISABLED');
+  const { ARROW_PILOT_DATABASE_URL: raw, ARROW_PILOT_DATABASE_HOST: host, ARROW_PILOT_DATABASE_TOKEN: token } = env;
+  let u;
+  try { if (!raw?.startsWith('libsql://')) throw Error(); u = new URL(raw); } catch { fail('PILOT_CONFIG_INVALID'); }
+  const dedicated = new RegExp('^arrow-'+requiredProduct+'-synthetic-[a-z0-9-]+[.]turso[.]io$');
+  if (!dedicated.test(host || '') || u.hostname !== host || u.username || u.password || u.port ||
+    (u.pathname && u.pathname !== '/') || u.search || u.hash || !token?.trim() ||
+    token === env.TURSO_AUTH_TOKEN) fail('PILOT_CONFIG_INVALID');
+  if (env.TURSO_DATABASE_URL) {
+    try { if (new URL(env.TURSO_DATABASE_URL).hostname === host) fail('PILOT_CONFIG_INVALID'); }
+    catch { fail('PILOT_CONFIG_INVALID'); }
+  }
+
+  let client;
+  try {
+    client = await connect({
+      url: u.href, authToken: token,
+      fetch: (input, init) => fetch(input,{...init,redirect:'error',signal:AbortSignal.timeout(8_000)})
+    });
+  } catch { fail('PILOT_UNAVAILABLE'); }
+  async function write(identity, command) {
+    let tx;
+    try {
+      tx = await client.transaction('write');
+      const get = async (sql,...args) => (await tx.execute({sql,args})).rows[0];
+      const run = async (sql,...args) => tx.execute({sql,args});
+      let marker;
+      try { marker = await get('SELECT marker FROM pilot_synthetic_store WHERE product=?',requiredProduct); }
+      catch { fail('PILOT_MARKER_MISSING'); }
+      if (marker?.marker !== RELEASE_MARKER) fail('PILOT_MARKER_MISSING');
+      const result = await writeCommand({get,run},identity,command);
+      await tx.commit();
+      return result;
+    } catch (error) {
+      try { if (tx && !tx.closed) await tx.rollback(); } catch { /* Rely on source-ref uniqueness if acknowledgement was lost. */ }
+      if (error?.isPilotError) throw error;
+      fail('PILOT_WRITE_UNCONFIRMED');
+    } finally {
+      try { tx?.close(); } catch { /* No provider details through caller. */ }
+    }
+  }
+  return {write,close:()=>client.close()};
+}
