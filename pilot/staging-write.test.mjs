@@ -8,7 +8,7 @@ import {createClient} from '@libsql/client';
 import {openPreviewPilot} from './staging-write.mjs';
 
 const product='finance';
-const host='arrow-'+product+'-synthetic-local.turso.io';
+const host='arrow-finance-staging-celestial-gemini-tptxf5.aws-eu-central-1.turso.io';
 const preview={VERCEL_ENV:'preview',ARROW_ENABLE_SYNTHETIC_PILOT:'1',ARROW_PILOT_DATABASE_URL:'libsql://'+host,ARROW_PILOT_DATABASE_HOST:host,ARROW_PILOT_DATABASE_TOKEN:'fixture-only'};
 const op=(subject,organization='ORG-A')=>({subject,organization});
 const finance=product==='finance';
@@ -23,6 +23,7 @@ test('preview gate rejects production, disabled, foreign hosts and shared creden
  for(const env of [{...preview,TURSO_AUTH_TOKEN:'fixture-only'},
   {...preview,TURSO_DATABASE_URL:'libsql://'+host},
   {...preview,ARROW_PILOT_DATABASE_HOST:'arrow-other-synthetic-local.turso.io'},
+  {...preview,ARROW_PILOT_DATABASE_HOST:'canary.turso.io',ARROW_PILOT_DATABASE_URL:'libsql://canary.turso.io'},
   {...preview,ARROW_PILOT_DATABASE_URL:'libsql://'+host+'/unexpected'}])
   await assert.rejects(openPreviewPilot(env,()=>assert.fail()),{code:'PILOT_CONFIG_INVALID'});
 });

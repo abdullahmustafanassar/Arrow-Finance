@@ -10,7 +10,7 @@ Membership checks and action audit are within the same SQLite transaction. Actor
 
 The SDK-backed adapter is fail-closed and is not called by the public site or by a Vercel build. It requires an explicit Preview-only enable switch, a separate product-specific synthetic hostname, separate credentials, and a product-bound store marker checked in the same write transaction before any workflow statement. Missing markers or configurations fail closed. The caller must still bind subject/organization from verified claims rather than client JSON. No hosted handler, credentials, or database provisioning is included.
 
-Use only a disposable database named `arrow-finance-synthetic-...`, with migration files applied to that isolated store and fictional memberships seeded deliberately. Explicitly create the guard in that database only, with the product value `finance` and marker `synthetic-preview-only`:
+Use only the pinned disposable Preview host `arrow-finance-staging-celestial-gemini-tptxf5.aws-eu-central-1.turso.io`, with migration files applied to that isolated store and fictional memberships seeded deliberately. Explicitly create the guard in that database only, with the product value `finance` and marker `synthetic-preview-only`:
 
 ```sql
 CREATE TABLE pilot_synthetic_store (product TEXT PRIMARY KEY, marker TEXT NOT NULL);

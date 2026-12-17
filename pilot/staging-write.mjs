@@ -7,8 +7,8 @@ export async function openPreviewPilot(env, connect = async cfg => (await import
   const { ARROW_PILOT_DATABASE_URL: raw, ARROW_PILOT_DATABASE_HOST: host, ARROW_PILOT_DATABASE_TOKEN: token } = env;
   let u;
   try { if (!raw?.startsWith('libsql://')) throw Error(); u = new URL(raw); } catch { fail('PILOT_CONFIG_INVALID'); }
-  const dedicated = new RegExp('^arrow-'+requiredProduct+'-synthetic-[a-z0-9-]+[.]turso[.]io$');
-  if (!dedicated.test(host || '') || u.hostname !== host || u.username || u.password || u.port ||
+  const dedicatedHost = 'arrow-finance-staging-celestial-gemini-tptxf5.aws-eu-central-1.turso.io';
+  if (host !== dedicatedHost || u.hostname !== dedicatedHost || u.username || u.password || u.port ||
     (u.pathname && u.pathname !== '/') || u.search || u.hash || !token?.trim() ||
     token === env.TURSO_AUTH_TOKEN) fail('PILOT_CONFIG_INVALID');
   if (env.TURSO_DATABASE_URL) {
