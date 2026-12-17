@@ -7,7 +7,7 @@
   },
   "scripts": {
     "build": "node arrow-build.mjs",
-    "test": "node --test arrow-build.test.mjs pilot/local-write.test.mjs"
+    "test": "node --test arrow-build.test.mjs pilot/local-write.test.mjs pilot/staging-write.test.mjs"
   },
   "dependencies": {
     "@libsql/client": "0.18.0"
