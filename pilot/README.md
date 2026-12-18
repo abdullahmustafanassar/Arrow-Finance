@@ -18,3 +18,9 @@ INSERT INTO pilot_synthetic_store VALUES ('finance', 'synthetic-preview-only');
 ```
 
 Configure only the protected Vercel Preview environment with `ARROW_ENABLE_SYNTHETIC_PILOT=1`, `ARROW_PILOT_DATABASE_URL`, exact `ARROW_PILOT_DATABASE_HOST`, and a dedicated write-scoped `ARROW_PILOT_DATABASE_TOKEN`. Do not reuse the site's read-only production probe credentials. If commit acknowledgement is uncertain, query the record by its uniquely scoped reference before retrying. Do not stage writes until the protected test entry point, synthetic fixtures, credential separation and cleanup are approved, and never use these settings in production.
+
+## Session-bound journal handler
+
+`createJournalHandler` is an unmounted Web Request handler. It accepts bounded JSON with only journal fields, trusts only a server-resolved app session for organization and subject, and delegates the active role check, posting and audit to the existing transaction. Only the configured HTTPS origin can submit. Authentication and storage errors are not exposed to clients. This is not an identity provider, login screen, public route, or production release.
+
+Next hosted gate: bind a real, invite-only application session on a dedicated protected Preview. Resolve an active company membership server-side from the verified provider's immutable issuer and subject, never from browser-supplied roles, organization IDs or email alone. Verify both permitted and denied roles in their actual browser sessions, including logout/revocation, that the hosted route starts disabled and that credentials cannot access production. Use fictional entries and confirm removal before enabling anything live.
