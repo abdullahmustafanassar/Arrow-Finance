@@ -1,3 +1,4 @@
+import {verifyHostedJournal} from './pilot/hosted-journal-check.mjs';
 import { cp, mkdir } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -36,11 +37,13 @@ export async function verifyDatabase(env, open = defaultOpen, deadline = 5_000) 
 if (import.meta.main) {
   try {
     const status = await verifyDatabase(process.env);
+    const journal = await verifyHostedJournal(process.env);
+    if (journal === 'verified') console.log('Staging journal verified; isolated balanced EGP posting, access and duplicate checks passed; schema rolled back.');
     await mkdir(new URL('dist/', import.meta.url), {recursive:true});
     await cp(new URL('index.html', import.meta.url), new URL('dist/index.html', import.meta.url));
     console.log(status === 'verified' ? 'Database readiness verified.' : 'Database readiness check disabled.');
   } catch (error) {
-    console.error(['Database readiness check is not configured correctly.','Database readiness check did not pass.'].includes(error.message) ? error.message : 'Build failed.');
+    console.error(['Database readiness check is not configured correctly.','Database readiness check did not pass.','Finance staging journal check rejected its configuration.','Finance staging journal check did not pass.'].includes(error.message) ? error.message : 'Build failed.');
     process.exitCode = 1;
   }
 }
