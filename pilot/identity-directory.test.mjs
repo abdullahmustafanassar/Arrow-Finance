@@ -1,0 +1,42 @@
+import {DatabaseSync} from 'node:sqlite';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {identityLinkSchema,createIdentityDirectory} from './identity-directory.mjs';
+import {createAppSessionResolver} from './app-session.mjs';
+import {createJournalHandler} from './session-journal.mjs';
+
+test('journal uses active SQLite identity links and fails closed on mismatch, ambiguity, or revocation', async t=>{
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  db.exec(readFileSync(new URL('../migrations/0002_local_write_pilot.sql',import.meta.url),'utf8'));
+  db.exec(identityLinkSchema);
+  const issuer='https://id.example.test/finance', altIssuer='https://id.example.test/other';
+  const audience='finance-preview', origin='https://finance.example.test';
+  let session={issuer,audience,subject:'member',expiresAtMs:2000};
+  db.exec("INSERT INTO pilot_memberships VALUES ('A','uA','poster',1), ('B','uB','poster',1)");
+  const link=db.prepare('INSERT INTO pilot_identity_links VALUES (?,?,?,?)');
+  link.run(altIssuer,'member','B','uB');
+  link.run(issuer,'Member','B','uB');
+  let posted=0;
+  const write=identity=>{assert.deepEqual(identity,{subject:'uA',organization:'A'});posted++;return {id:'P1'}};
+  const lookupActiveMembership=createIdentityDirectory({execute:({sql,args})=>({rows:db.prepare(sql).all(...args)})});
+  const resolveSession=createAppSessionResolver({issuer,audience,now:()=>1000,verifyAppSession:()=>session,lookupActiveMembership});
+  const handler=createJournalHandler({origin,resolveSession,write});
+  const post=async()=> (await handler(new Request(origin+'/pilot/journal',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify({id:'P1',requestId:'R1',sourceRef:'S1',debit:'EXPENSE',credit:'PAYABLE',value:100})}))).status;
+  assert.equal(await post(),401);
+  link.run(issuer,'member','A','uA');
+  assert.equal(await post(),201);
+  link.run(issuer,'member','B','uB');
+  assert.equal(await post(),401);
+  db.prepare('DELETE FROM pilot_identity_links WHERE issuer=? AND external_subject=? AND organization_id=?').run(issuer,'member','B');
+  db.exec("UPDATE pilot_memberships SET active=0 WHERE organization_id='A'");
+  assert.equal(await post(),401);
+  db.exec("UPDATE pilot_memberships SET active=1 WHERE organization_id='A'");
+  db.prepare('DELETE FROM pilot_identity_links WHERE issuer=? AND external_subject=?').run(issuer,'member');
+  assert.equal(await post(),401);
+  session=null;
+  assert.equal(await post(),401);
+  assert.equal(posted,1);
+});
