@@ -30,7 +30,7 @@ test('uses authoritative tenant mapping; rechecks provider on next journal reque
     assert.deepEqual(key,{issuer,subject:'external-1'});
     return [row];
   }},(identity,command)=>{
-    assert.deepEqual(identity,{subject:'POSTER-A',organization:'ORG-A'});
+    assert.deepEqual(identity,{subject:'POSTER-A',organization:'ORG-A',identityLink:{issuer,externalSubject:'external-1'}});
     assert.deepEqual(command,{...body,action:'post'});
     return {id:'P1'};
   });

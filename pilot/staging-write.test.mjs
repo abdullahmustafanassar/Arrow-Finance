@@ -6,6 +6,8 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createClient} from '@libsql/client';
 import {openPreviewPilot} from './staging-write.mjs';
+import {identityLinkSchema} from "./identity-directory.mjs";
+import {createJournalHandler} from "./session-journal.mjs";
 
 const product='finance';
 const host='arrow-finance-staging-celestial-gemini-tptxf5.aws-eu-central-1.turso.io';
@@ -85,4 +87,50 @@ test('SDK-backed preview adapter: marker, scoped transaction, reuse protections 
   for(const item of resources.reverse()) item.close();
   rmSync(folder,{recursive:true,force:true});
  }
+});
+
+test('bound journal writes recheck the active identity link within the write transaction', async t => {
+ const folder=mkdtempSync(join(tmpdir(),'arrow-identity-preview-'));
+ const url=pathToFileURL(join(folder,'fixture.sqlite')).href;
+ const fixture=createClient({url});
+ const adapter=await openPreviewPilot(preview,()=>createClient({url}));
+ t.after(()=>{adapter.close();fixture.close();rmSync(folder,{recursive:true,force:true});});
+ await fixture.executeMultiple(readFileSync(new URL("../migrations/0001_foundation.sql",import.meta.url),"utf8"));
+ await fixture.executeMultiple(readFileSync(new URL('../migrations/0002_local_write_pilot.sql',import.meta.url),'utf8'));
+ await fixture.executeMultiple(identityLinkSchema);
+ await fixture.executeMultiple(`
+ CREATE TABLE pilot_synthetic_store (product TEXT PRIMARY KEY, marker TEXT NOT NULL);
+ INSERT INTO pilot_synthetic_store VALUES ('finance','synthetic-preview-only');
+ INSERT INTO pilot_memberships VALUES ('ORG-A','POSTER','poster',1),('ORG-B','POSTER','poster',1);
+ INSERT INTO pilot_accounts VALUES ('ORG-A','EXPENSE',1),('ORG-A','PAYABLE',1);
+ `);
+ const issuer='https://finance-id.example.test', externalSubject='external-user';
+ const link={issuer,externalSubject};
+ const insert=organization=>fixture.execute({
+  sql:'INSERT INTO pilot_identity_links VALUES (?,?,?,?)',args:[issuer,externalSubject,organization,'POSTER']});
+ const remove=organization=>fixture.execute({
+  sql:'DELETE FROM pilot_identity_links WHERE issuer=? AND external_subject=? AND organization_id=?',
+  args:[issuer,externalSubject,organization]});
+ const origin='https://finance.example.test';
+ let beforeWrite=async()=>{};
+ const handler=createJournalHandler({origin,resolveSession:async()=>({...primary,identityLink:link}),
+   write:async (identity,cmd)=>{await beforeWrite();return adapter.writeBound(identity,cmd);}});
+ const post=id=>{
+  const {action,...body}=make(id,'R-'+id);
+  return handler(new Request(origin+'/pilot/journal',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)}));
+ };
+ await assert.rejects(adapter.writeBound(primary,make('NO-LINK','R-NO-LINK')),{code:'FORBIDDEN'});
+ await insert('ORG-A');
+ beforeWrite=()=>remove('ORG-A');
+ assert.equal((await post('REMOVED')).status,403);
+ await insert('ORG-A');
+ beforeWrite=()=>insert('ORG-B');
+ assert.equal((await post('AMBIGUOUS')).status,403);
+ await remove('ORG-B');
+ beforeWrite=async()=>{};
+ assert.equal((await post('AUTHORIZED')).status,201);
+ const rows=await fixture.execute('SELECT posting_id FROM pilot_postings');
+ const audit=await fixture.execute('SELECT record_id FROM pilot_write_audit');
+ assert.deepEqual(rows.rows.map(r=>r.posting_id),['AUTHORIZED']);
+ assert.deepEqual(audit.rows.map(r=>r.record_id),['AUTHORIZED']);
 });

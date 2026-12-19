@@ -23,6 +23,6 @@ export function createAppSessionResolver({issuer, audience, verifyAppSession, lo
     if (memberships.length !== 1) return null;
     const row = memberships[0];
     if (row?.active !== true || !validId(row.organization) || !validId(row.subject)) return null;
-    return {organization:row.organization, subject:row.subject};
+    return {organization:row.organization, subject:row.subject, identityLink:{issuer, externalSubject:session.subject}};
   };
 }

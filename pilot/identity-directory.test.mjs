@@ -19,7 +19,7 @@ test('journal uses active SQLite identity links and fails closed on mismatch, am
   link.run(altIssuer,'member','B','uB');
   link.run(issuer,'Member','B','uB');
   let posted=0;
-  const write=identity=>{assert.deepEqual(identity,{subject:'uA',organization:'A'});posted++;return {id:'P1'}};
+  const write=identity=>{assert.deepEqual(identity,{subject:'uA',organization:'A',identityLink:{issuer,externalSubject:'member'}});posted++;return {id:'P1'}};
   const lookupActiveMembership=createIdentityDirectory({execute:({sql,args})=>({rows:db.prepare(sql).all(...args)})});
   const resolveSession=createAppSessionResolver({issuer,audience,now:()=>1000,verifyAppSession:()=>session,lookupActiveMembership});
   const handler=createJournalHandler({origin,resolveSession,write});

@@ -60,7 +60,9 @@ export function createJournalHandler({origin, resolveSession, write}) {
     }
     const cmd = Object.fromEntries(fields.map(k=>[k,input[k]]));
     try {
-      const result = await write({subject:session.subject, organization:session.organization}, {...cmd,action:'post'});
+      const identity = {subject:session.subject, organization:session.organization};
+      if (session.identityLink) identity.identityLink=session.identityLink;
+      const result = await write(identity, {...cmd,action:'post'});
       return reply(201, result);
     } catch (error) {
       const status = error?.isPilotError ?
